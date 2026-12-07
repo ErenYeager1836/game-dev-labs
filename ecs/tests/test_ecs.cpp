@@ -234,6 +234,39 @@ void test_component_lifecycle_signals() {
     std::cout << "    PASSED\n";
 }
 
+void test_view_safe_against_pool_mutation_during_iteration() {
+    std::cout << "[+] Running test_view_safe_against_pool_mutation_during_iteration...\n";
+    Registry registry;
+
+    std::vector<EntityID> seeded;
+    for (int i = 0; i < 4; ++i) {
+        EntityID e = registry.create();
+        registry.emplace<Position>(e, static_cast<float>(i), static_cast<float>(i));
+        seeded.push_back(e);
+    }
+
+    // Spawning many new entities with the same component type (Position) from inside a view
+    // callback forces the pool's internal dense_ / dense_to_entity_ vectors to reallocate.
+    // Registry::view() must take a snapshot of the entity list up front so the in-progress
+    // iteration doesn't dereference freed memory (verified under AddressSanitizer).
+    size_t visited = 0;
+    registry.view<Position>([&](EntityID e, Position&) {
+        ++visited;
+        if (e == seeded[0]) {
+            for (int k = 0; k < 2000; ++k) {
+                EntityID ne = registry.create();
+                registry.emplace<Position>(ne, 100.0f + static_cast<float>(k), 0.0f);
+            }
+        }
+    });
+
+    // The view must have safely visited exactly the entities that existed when it started.
+    assert(visited == seeded.size());
+    assert(registry.pool<Position>().size() == seeded.size() + 2000);
+
+    std::cout << "    PASSED\n";
+}
+
 int main() {
     std::cout << "=== Running ecs test suite ===\n";
 
@@ -244,7 +277,8 @@ int main() {
     test_system_movement_and_combat();
     test_high_volume_stress();
     test_component_lifecycle_signals();
+    test_view_safe_against_pool_mutation_during_iteration();
 
-    std::cout << "=== All 7 ecs tests passed successfully! ===\n";
+    std::cout << "=== All 8 ecs tests passed successfully! ===\n";
     return 0;
 }
