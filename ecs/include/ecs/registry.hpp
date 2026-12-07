@@ -177,11 +177,18 @@ public:
      *   registry.view<Position, Velocity>([](EntityID e, Position& pos, Velocity& vel) {
      *       pos.x += vel.vx * dt;
      *   });
+     *
+     * NOTE: A snapshot (copy) of the primary pool's entity list is taken before iterating.
+     * This is required because `func` is allowed to add/remove components of type `First` on
+     * other entities while the view is running (e.g. spawning new entities from a system). Since
+     * ComponentPool stores components in a contiguous std::vector, such a mutation can trigger a
+     * reallocation; iterating a long-lived reference to that vector across the callback would
+     * then read freed memory (heap-use-after-free, confirmed via AddressSanitizer).
      */
     template <typename First, typename... Rest, typename Func>
     void view(Func&& func) {
         auto& primary_pool = get_or_create_pool<First>();
-        const auto& entities = primary_pool.entities();
+        std::vector<EntityID> entities = primary_pool.entities();
 
         for (EntityID entity : entities) {
             if ((has<Rest>(entity) && ...)) {
@@ -200,7 +207,7 @@ public:
             return;
         }
         auto* primary_pool = static_cast<const ComponentPool<First>*>(it->second.get());
-        const auto& entities = primary_pool->entities();
+        std::vector<EntityID> entities = primary_pool->entities();
 
         for (EntityID entity : entities) {
             if ((has<Rest>(entity) && ...)) {

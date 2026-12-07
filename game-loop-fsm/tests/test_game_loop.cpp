@@ -75,7 +75,16 @@ void test_fsm_idle_to_walk_transitions() {
 
 void test_fsm_jump_fall_land_progression() {
     std::cout << "[+] Running test_fsm_jump_fall_land_progression...\n";
-    StateMachine fsm;
+
+    EventBus event_bus;
+    float last_impact_speed = -1.0f;
+    int landed_events = 0;
+    event_bus.subscribe<PlayerLandedEvent>([&](const PlayerLandedEvent& e) {
+        last_impact_speed = e.impact_speed;
+        landed_events++;
+    });
+
+    StateMachine fsm(&event_bus);
     fsm.change_state(std::make_unique<IdleState>());
 
     // Trigger jump
@@ -99,6 +108,11 @@ void test_fsm_jump_fall_land_progression() {
     assert(fsm.context.is_grounded);
     assert(fsm.context.y == 0.0f);
     assert(fsm.current_state_name() == "Idle");
+
+    // PlayerLandedEvent must report the actual impact speed (captured before vy is
+    // reset to 0), not a zeroed-out value. See game-loop-fsm/include/gameloop/state_machine.hpp.
+    assert(landed_events == 1);
+    assert(last_impact_speed > 0.0f);
 
     std::cout << "    PASSED\n";
 }

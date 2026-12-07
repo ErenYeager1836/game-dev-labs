@@ -257,12 +257,14 @@ inline void FallState::on_update(StateMachine& fsm, float dt) {
 
     // Check ground collision
     if (fsm.context.y <= 0.0f) {
+        // Capture the impact speed before zeroing vy, otherwise the event always reports 0.
+        float impact_speed = std::abs(fsm.context.vy);
         fsm.context.y = 0.0f;
         fsm.context.vy = 0.0f;
         fsm.context.is_grounded = true;
 
         if (fsm.event_bus()) {
-            fsm.event_bus()->publish(PlayerLandedEvent{1, std::abs(fsm.context.vy)});
+            fsm.event_bus()->publish(PlayerLandedEvent{1, impact_speed});
         }
 
         if (std::abs(fsm.context.vx) > 0.1f) {
